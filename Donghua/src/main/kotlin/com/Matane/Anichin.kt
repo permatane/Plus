@@ -22,55 +22,51 @@ open class Anichin : MainAPI() {
         "anime/?type=movie&order=update" to "Movie"
     )
 
-    // Ekstrak poster dari seluruh atribut gambar yang ditemukan pada elemen kartu.
-    // Tema/plug-in lazy-load dapat memakai nama atribut berbeda-beda (data-cfsrc,
-    // data-lazy-srcset, data-original-src, data-echo, dan sebagainya).
+    // Pilih URL gambar asli lebih dahulu, jangan mengambil placeholder dari src.
     private fun Element.posterUrl(): String? {
-        val nodes = listOf(this) + select("*")
-        val candidates = mutableListOf<String>()
+        val nodes = listOf(this) + select("img, source, picture, [style]")
+        val preferredKeys = listOf(
+            "data-src", "data-lazy-src", "data-original", "data-original-src",
+            "data-cfsrc", "data-thumb", "data-lazy", "data-echo",
+            "data-srcset", "data-lazy-srcset", "srcset", "src"
+        )
 
-        nodes.forEach { node ->
-            node.attributes().asList().forEach { attribute ->
-                val key = attribute.key.lowercase()
-                val value = attribute.value.trim()
+        fun validImageUrl(value: String): Boolean {
+            val candidate = value.trim().trim('\'', '"')
+            return candidate.isNotBlank() &&
+                !candidate.startsWith("data:", ignoreCase = true) &&
+                !candidate.startsWith("blob:", ignoreCase = true) &&
+                !candidate.contains("placeholder", ignoreCase = true) &&
+                !candidate.contains("no-image", ignoreCase = true) &&
+                !candidate.contains("noimage", ignoreCase = true) &&
+                !candidate.contains("loading", ignoreCase = true) &&
+                !candidate.contains("blank.gif", ignoreCase = true)
+        }
 
-                if (value.isNotBlank()) {
-                    when {
-                        key == "style" || key.contains("background") -> {
-                            Regex("""url\\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
-                                .findAll(value)
-                                .forEach { candidates.add(it.groupValues[1]) }
-                        }
-                        key.contains("srcset") -> {
-                            value.split(",").forEach { item ->
-                                candidates.add(item.trim().substringBefore(" ").trim())
-                            }
-                        }
-                        key == "src" || key.contains("src") ||
-                            key.contains("poster") || key.contains("thumb") ||
-                            key.contains("image") || key.contains("lazy") ||
-                            key.contains("original") || key.contains("echo") -> {
-                            candidates.add(value)
-                        }
-                    }
+        for (key in preferredKeys) {
+            for (node in nodes) {
+                val value = node.attr(key).trim()
+                if (value.isBlank()) continue
+
+                val candidate = if (key.contains("srcset")) {
+                    value.split(",").firstOrNull()?.trim()?.substringBefore(" ")?.trim().orEmpty()
+                } else {
+                    value
                 }
+
+                if (validImageUrl(candidate)) return fixUrlNull(candidate)
             }
         }
 
-        val raw = candidates.asSequence()
-            .map { it.trim().trim('\'', '"') }
-            .firstOrNull {
-                it.isNotBlank() &&
-                    !it.startsWith("data:", ignoreCase = true) &&
-                    !it.startsWith("blob:", ignoreCase = true) &&
-                    !it.contains("placeholder", ignoreCase = true) &&
-                    !it.contains("no-image", ignoreCase = true) &&
-                    !it.contains("noimage", ignoreCase = true) &&
-                    !it.contains("loading", ignoreCase = true) &&
-                    !it.contains("blank.gif", ignoreCase = true)
-            } ?: return null
+        // Fallback untuk tema yang menyimpan poster sebagai background-image.
+        val backgroundPattern = Regex("""url\(\s*['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+        for (node in nodes) {
+            val style = node.attr("style")
+            val candidate = backgroundPattern.find(style)?.groupValues?.getOrNull(1)?.trim()
+            if (candidate != null && validImageUrl(candidate)) return fixUrlNull(candidate)
+        }
 
-        return fixUrlNull(raw)
+        return null
     }
 
     private fun Element.metaPosterUrl(): String? {
