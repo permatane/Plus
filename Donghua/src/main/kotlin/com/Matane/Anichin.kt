@@ -22,37 +22,51 @@ open class Anichin : MainAPI() {
         "anime/?type=movie&order=update" to "Movie"
     )
 
-    // Ambil URL poster dari berbagai pola lazy-load yang dipakai tema Anichin.
-    // Beberapa halaman menyimpan gambar pada <source>, atribut data-* atau background-image.
+    // Ekstrak poster dari seluruh atribut gambar yang ditemukan pada elemen kartu.
+    // Tema/plug-in lazy-load dapat memakai nama atribut berbeda-beda (data-cfsrc,
+    // data-lazy-srcset, data-original-src, data-echo, dan sebagainya).
     private fun Element.posterUrl(): String? {
-        val elements = select("img, source").ifEmpty { listOf(this) }
-        val candidates = elements.flatMap { image ->
-            listOf(
-                image.attr("data-src"),
-                image.attr("data-lazy-src"),
-                image.attr("data-original"),
-                image.attr("data-thumb"),
-                image.attr("data-lazy"),
-                image.attr("src"),
-                image.attr("data-srcset").substringBefore(",").substringBefore(" "),
-                image.attr("srcset").substringBefore(",").substringBefore(" ")
-            )
-        } + select("[style*=background]").mapNotNull { element ->
-            Regex("""url\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
-                .find(element.attr("style"))?.groupValues?.getOrNull(1)
-        } + listOfNotNull(
-            Regex("""url\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
-                .find(attr("style"))?.groupValues?.getOrNull(1)
-        )
+        val nodes = listOf(this) + select("*")
+        val candidates = mutableListOf<String>()
+
+        nodes.forEach { node ->
+            node.attributes().asList().forEach { attribute ->
+                val key = attribute.key.lowercase()
+                val value = attribute.value.trim()
+                if (value.isBlank()) return@forEach
+
+                when {
+                    key == "style" || key.contains("background") -> {
+                        Regex("""url\\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+                            .findAll(value)
+                            .forEach { candidates.add(it.groupValues[1]) }
+                    }
+                    key.contains("srcset") -> {
+                        value.split(",").forEach { item ->
+                            candidates.add(item.trim().substringBefore(" ").trim())
+                        }
+                    }
+                    key == "src" || key.contains("src") ||
+                        key.contains("poster") || key.contains("thumb") ||
+                        key.contains("image") || key.contains("lazy") ||
+                        key.contains("original") || key.contains("echo") -> {
+                        candidates.add(value)
+                    }
+                }
+            }
+        }
 
         val raw = candidates.asSequence()
-            .map { it.trim() }
+            .map { it.trim().trim('\\'', '"') }
             .firstOrNull {
                 it.isNotBlank() &&
                     !it.startsWith("data:", ignoreCase = true) &&
+                    !it.startsWith("blob:", ignoreCase = true) &&
                     !it.contains("placeholder", ignoreCase = true) &&
                     !it.contains("no-image", ignoreCase = true) &&
-                    !it.contains("loading", ignoreCase = true)
+                    !it.contains("noimage", ignoreCase = true) &&
+                    !it.contains("loading", ignoreCase = true) &&
+                    !it.contains("blank.gif", ignoreCase = true)
             } ?: return null
 
         return fixUrlNull(raw)
