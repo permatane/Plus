@@ -107,7 +107,6 @@ open class Anichin : MainAPI() {
                 val epnum = info.selectFirst("div.epl-num")?.text()?.toIntOrNull()
 
                 newEpisode(episodeUrl) {
-                    posterHeaders = mapOf("Referer" to "$mainUrl/")
                     episode = epnum
                     name = epnum?.let { "Episode $it" } ?: "Episode"
                     posterUrl = episodePoster
