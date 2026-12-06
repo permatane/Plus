@@ -76,6 +76,7 @@ open class Anichin : MainAPI() {
 
         return newMovieSearchResponse(title, href, TvType.Movie) {
             posterUrl = poster
+            posterHeaders = mapOf("Referer" to "$mainUrl/")
         }
     }
 
@@ -106,6 +107,7 @@ open class Anichin : MainAPI() {
                 val epnum = info.selectFirst("div.epl-num")?.text()?.toIntOrNull()
 
                 newEpisode(episodeUrl) {
+                    posterHeaders = mapOf("Referer" to "$mainUrl/")
                     episode = epnum
                     name = epnum?.let { "Episode $it" } ?: "Episode"
                     posterUrl = episodePoster
@@ -114,11 +116,13 @@ open class Anichin : MainAPI() {
 
             newTvSeriesLoadResponse(title, url, TvType.Anime, episodes.reversed()) {
                 posterUrl = poster
+                posterHeaders = mapOf("Referer" to "$mainUrl/")
                 plot = description
             }
         } else {
             newMovieLoadResponse(title, url, TvType.Movie, href) {
                 posterUrl = poster
+                posterHeaders = mapOf("Referer" to "$mainUrl/")
                 plot = description
             }
         }
