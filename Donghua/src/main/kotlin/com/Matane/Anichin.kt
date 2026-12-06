@@ -1,6 +1,7 @@
 package com.Matane
 
 import org.jsoup.nodes.Element
+import com.lagradost.api.Log
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.Jsoup
@@ -109,6 +110,7 @@ open class Anichin : MainAPI() {
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val document = app.get("$mainUrl/${request.data}&page=$page", headers = imageRequestHeaders).document
         val home = document.select("article.bs, div.listupd > article").mapNotNull { it.toSearchResult() }
+        Log.d("DonghuaPoster", "$name home page=$page results=${home.size} withPoster=${home.count { !it.posterUrl.isNullOrBlank() }}")
 
         return newHomePageResponse(
             list = HomePageList(
@@ -127,10 +129,8 @@ open class Anichin : MainAPI() {
             .ifBlank { anchor.attr("title").trim() }
             .ifBlank { anchor.text().trim() }
         if (title.isBlank()) return null
-        val image = selectFirst("img")
-        val rawPoster = image?.attr("data-src")?.takeIf { it.isNotBlank() }
-            ?: image?.attr("src")?.takeIf { it.isNotBlank() }
-        val poster = fixUrlNull(rawPoster)
+        val poster = selectFirst("div.bsx")?.posterUrl() ?: posterUrl()
+        Log.d("DonghuaPoster", "$name search: $title | poster=${poster?.substringBefore('?') ?: "NULL"}")
         val type = if (selectFirst("div.typez")?.text().orEmpty()
                 .contains("Movie", ignoreCase = true)) TvType.Movie else TvType.Anime
 
@@ -155,6 +155,7 @@ open class Anichin : MainAPI() {
             ?: document.selectFirst("div.thumb img")?.posterUrl()
             ?: document.selectFirst("div.thumb")?.posterUrl()
             ?: document.selectFirst(".thumb")?.posterUrl()
+        Log.d("DonghuaPoster", "$name detail: $title | poster=${poster?.substringBefore('?') ?: "NULL"}")
         val description = document.selectFirst("div.entry-content")?.text()?.trim()
         val type = document.selectFirst(".spe")?.text().orEmpty()
         val tvtag = if (type.contains("Movie", ignoreCase = true)) TvType.Movie else TvType.TvSeries
