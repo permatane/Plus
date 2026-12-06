@@ -38,10 +38,10 @@ open class Anichin : MainAPI() {
                 image.attr("srcset").substringBefore(",").substringBefore(" ")
             )
         } + select("[style*=background]").mapNotNull { element ->
-            Regex("""url\\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+            Regex("""url\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
                 .find(element.attr("style"))?.groupValues?.getOrNull(1)
         } + listOfNotNull(
-            Regex("""url\\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+            Regex("""url\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
                 .find(attr("style"))?.groupValues?.getOrNull(1)
         )
 
