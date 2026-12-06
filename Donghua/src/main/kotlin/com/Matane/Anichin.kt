@@ -13,6 +13,13 @@ open class Anichin : MainAPI() {
     override val hasDownloadSupport = true
     override val supportedTypes = setOf(TvType.Movie, TvType.Anime)
 
+    private val imageRequestHeaders: Map<String, String>
+        get() = mapOf(
+            "Referer" to "$mainUrl/",
+            "User-Agent" to USER_AGENT,
+            "Accept-Language" to "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"
+        )
+
     override val mainPage = mainPageOf(
         "anime/?order=update" to "Rilisan Terbaru",
         "anime/?status=&type=&order=popular" to "Paling Populer",
@@ -101,8 +108,8 @@ open class Anichin : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val document = app.get("$mainUrl/${request.data}&page=$page").documentLarge
-        val home = document.select("div.listupd > article").mapNotNull { it.toSearchResult() }
+        val document = app.get("$mainUrl/${request.data}&page=$page", headers = imageRequestHeaders).documentLarge
+        val home = document.select("article.bs, div.listupd > article").mapNotNull { it.toSearchResult() }
 
         return newHomePageResponse(
             list = HomePageList(
@@ -120,31 +127,31 @@ open class Anichin : MainAPI() {
             selectFirst(".tt, .title")?.text()?.trim().orEmpty()
         }
         val href = fixUrl(anchor.attr("href"))
-        val poster = selectFirst("div.bsx img")?.posterUrl()
+        val poster = selectFirst("img")?.posterUrl()
             ?: selectFirst("div.bsx")?.posterUrl()
             ?: posterUrl()
 
         return newMovieSearchResponse(title, href, TvType.Movie) {
             posterUrl = poster
-            posterHeaders = mapOf("Referer" to "$mainUrl/")
+            posterHeaders = imageRequestHeaders
         }
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
-        val document = app.get("$mainUrl/page/$page/?s=$query").documentLarge
-        return document.select("div.listupd > article")
+        val document = app.get("$mainUrl/page/$page/?s=$query", headers = imageRequestHeaders).documentLarge
+        return document.select("article.bs, div.listupd > article")
             .mapNotNull { it.toSearchResult() }
             .toNewSearchResponseList()
     }
 
     override suspend fun load(url: String): LoadResponse {
-        val document = app.get(url).documentLarge
+        val document = app.get(url, headers = imageRequestHeaders).documentLarge
         val title = document.selectFirst("h1.entry-title")?.text()?.trim().orEmpty()
         val href = document.selectFirst("div.eplister > ul > li a")?.attr("href").orEmpty()
-        val poster = document.selectFirst("div.thumb img")?.posterUrl()
+        val poster = document.metaPosterUrl()
+            ?: document.selectFirst("div.thumb img")?.posterUrl()
             ?: document.selectFirst("div.thumb")?.posterUrl()
             ?: document.selectFirst(".thumb")?.posterUrl()
-            ?: document.metaPosterUrl()
         val description = document.selectFirst("div.entry-content")?.text()?.trim()
         val type = document.selectFirst(".spe")?.text().orEmpty()
         val tvtag = if (type.contains("Movie", ignoreCase = true)) TvType.Movie else TvType.TvSeries
@@ -166,13 +173,13 @@ open class Anichin : MainAPI() {
 
             newTvSeriesLoadResponse(title, url, TvType.Anime, episodes.reversed()) {
                 posterUrl = poster
-                posterHeaders = mapOf("Referer" to "$mainUrl/")
+                posterHeaders = imageRequestHeaders
                 plot = description
             }
         } else {
             newMovieLoadResponse(title, url, TvType.Movie, href) {
                 posterUrl = poster
-                posterHeaders = mapOf("Referer" to "$mainUrl/")
+                posterHeaders = imageRequestHeaders
                 plot = description
             }
         }
