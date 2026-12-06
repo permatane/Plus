@@ -22,61 +22,82 @@ open class Anichin : MainAPI() {
         "anime/?type=movie&order=update" to "Movie"
     )
 
-    // Pilih URL gambar asli lebih dahulu, jangan mengambil placeholder dari src.
+    // Avoid placeholders and prefer the actual image inside the poster card.
+    // WordPress lazy-load plugins can store images in data-src or srcset.
     private fun Element.posterUrl(): String? {
-        val nodes = listOf(this) + select("img, source, picture, [style]")
-        val preferredKeys = listOf(
+        val imageNodes = if (tagName().equals("img", ignoreCase = true)) {
+            listOf(this)
+        } else {
+            select("img, picture source").toList()
+        }
+        val keys = listOf(
             "data-src", "data-lazy-src", "data-original", "data-original-src",
             "data-cfsrc", "data-thumb", "data-lazy", "data-echo",
             "data-srcset", "data-lazy-srcset", "srcset", "src"
         )
 
-        fun validImageUrl(value: String): Boolean {
-            val candidate = value.trim().trim('\'', '"')
-            return candidate.isNotBlank() &&
-                !candidate.startsWith("data:", ignoreCase = true) &&
-                !candidate.startsWith("blob:", ignoreCase = true) &&
-                !candidate.contains("placeholder", ignoreCase = true) &&
-                !candidate.contains("no-image", ignoreCase = true) &&
-                !candidate.contains("noimage", ignoreCase = true) &&
-                !candidate.contains("loading", ignoreCase = true) &&
-                !candidate.contains("blank.gif", ignoreCase = true)
-        }
+        fun normalize(raw: String): String? {
+            val value = raw.trim().trim('\\'', '"')
+                .replace("&amp;", "&")
+            if (value.isBlank() ||
+                value.startsWith("data:", ignoreCase = true) ||
+                value.startsWith("blob:", ignoreCase = true) ||
+                value.startsWith("javascript:", ignoreCase = true) ||
+                listOf("placeholder", "no-image", "noimage", "loading", "blank.gif")
+                    .any { value.contains(it, ignoreCase = true) }
+            ) return null
 
-        for (key in preferredKeys) {
-            for (node in nodes) {
-                val value = node.attr(key).trim()
-                if (value.isBlank()) continue
-
-                val candidate = if (key.contains("srcset")) {
-                    value.split(",").firstOrNull()?.trim()?.substringBefore(" ")?.trim().orEmpty()
-                } else {
-                    value
+            // Jsoup resolves against the document's real base URI, including CDN paths.
+            val absolute = when {
+                value.startsWith("//") -> "https:$value"
+                value.startsWith("http://", true) || value.startsWith("https://", true) -> value
+                else -> {
+                    val base = ownerDocument()?.baseUri().orEmpty().ifBlank { "$mainUrl/" }
+                    try {
+                        java.net.URI(base).resolve(value).toString()
+                    } catch (_: Exception) {
+                        return null
+                    }
                 }
-
-                if (validImageUrl(candidate)) return fixUrlNull(candidate)
+            }
+            return absolute.takeIf {
+                it.startsWith("https://", true) || it.startsWith("http://", true)
             }
         }
 
-        // Fallback untuk tema yang menyimpan poster sebagai background-image.
-        val backgroundPattern = Regex("""url\(\s*['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
-        for (node in nodes) {
-            val style = node.attr("style")
-            val candidate = backgroundPattern.find(style)?.groupValues?.getOrNull(1)?.trim()
-            if (candidate != null && validImageUrl(candidate)) return fixUrlNull(candidate)
+        fun srcsetCandidates(value: String): List<String> =
+            value.split(",").map { it.trim().substringBefore(" ").trim() }.filter { it.isNotBlank() }
+
+        // Prefer an actual image, not an unrelated CSS background in the card.
+        for (node in imageNodes) {
+            for (key in keys) {
+                val raw = node.attr(key).trim()
+                if (raw.isBlank()) continue
+                val candidates = if (key.contains("srcset")) srcsetCandidates(raw) else listOf(raw)
+                for (candidate in candidates) normalize(candidate)?.let { return it }
+            }
         }
 
+        val backgroundPattern = Regex("""url\\(\\s*['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+        for (node in listOf(this) + select("[style]")) {
+            val background = backgroundPattern.find(node.attr("style"))?.groupValues?.getOrNull(1)
+            background?.let { normalize(it)?.let { url -> return url } }
+        }
         return null
     }
 
     private fun Element.metaPosterUrl(): String? {
-        val raw = select(
-            "meta[property=og:image], meta[property=og:image:secure_url], meta[name=twitter:image]"
-        ).map { it.attr("content").trim() }
-            .firstOrNull { it.isNotBlank() && !it.startsWith("data:", ignoreCase = true) }
-            ?: return null
-
-        return fixUrlNull(raw)
+        val meta = selectFirst(
+            "meta[property=og:image:secure_url], meta[property=og:image], meta[name=twitter:image]"
+        ) ?: return null
+        val candidate = meta.attr("content").trim()
+        if (candidate.isBlank() || candidate.startsWith("data:", ignoreCase = true)) return null
+        return try {
+            val uri = java.net.URI(candidate)
+            if (uri.isAbsolute) candidate else java.net.URI("$mainUrl/").resolve(uri).toString()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -99,7 +120,7 @@ open class Anichin : MainAPI() {
             selectFirst(".tt, .title")?.text()?.trim().orEmpty()
         }
         val href = fixUrl(anchor.attr("href"))
-        val poster = selectFirst("div.bsx")?.posterUrl() ?: posterUrl()
+        val poster = selectFirst("div.bsx img")?.posterUrl()\n            ?: selectFirst("div.bsx")?.posterUrl()\n            ?: posterUrl()
 
         return newMovieSearchResponse(title, href, TvType.Movie) {
             posterUrl = poster
