@@ -78,7 +78,7 @@ open class Anichin : MainAPI() {
             }
         }
 
-        val backgroundPattern = Regex("""url\(\s*[\x27"]?([^)\x27"]+)""", RegexOption.IGNORE_CASE)
+        val backgroundPattern = Regex("""url\(\s*['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
         for (node in listOf(this) + select("[style]")) {
             val background = backgroundPattern.find(node.attr("style"))?.groupValues?.getOrNull(1)
             background?.let { normalize(it)?.let { url -> return url } }
@@ -141,7 +141,8 @@ open class Anichin : MainAPI() {
         val document = app.get(url).documentLarge
         val title = document.selectFirst("h1.entry-title")?.text()?.trim().orEmpty()
         val href = document.selectFirst("div.eplister > ul > li a")?.attr("href").orEmpty()
-        val poster = document.selectFirst("div.thumb")?.posterUrl()
+        val poster = document.selectFirst("div.thumb img")?.posterUrl()
+            ?: document.selectFirst("div.thumb")?.posterUrl()
             ?: document.selectFirst(".thumb")?.posterUrl()
             ?: document.metaPosterUrl()
         val description = document.selectFirst("div.entry-content")?.text()?.trim()
