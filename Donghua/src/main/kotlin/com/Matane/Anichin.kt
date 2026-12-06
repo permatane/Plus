@@ -58,7 +58,7 @@ open class Anichin : MainAPI() {
         }
 
         val raw = candidates.asSequence()
-            .map { it.trim().trim('\\'', '"') }
+            .map { it.trim().trim('\'', '"') }
             .firstOrNull {
                 it.isNotBlank() &&
                     !it.startsWith("data:", ignoreCase = true) &&
