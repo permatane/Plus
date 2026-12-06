@@ -1,3 +1,7 @@
+import com.android.build.api.dsl.LibraryExtension
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
+
 // use an integer for version numbers
 version = 12
 
@@ -28,9 +32,6 @@ cloudstream {
 
 // This module calls Cloudstream inline APIs compiled for JVM 11.
 // Keep Java and Kotlin targets aligned with those APIs.
-import com.android.build.api.dsl.LibraryExtension
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 extensions.configure<LibraryExtension>("android") {
     compileOptions {
