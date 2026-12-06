@@ -33,24 +33,25 @@ open class Anichin : MainAPI() {
             node.attributes().asList().forEach { attribute ->
                 val key = attribute.key.lowercase()
                 val value = attribute.value.trim()
-                if (value.isBlank()) return@forEach
 
-                when {
-                    key == "style" || key.contains("background") -> {
-                        Regex("""url\\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
-                            .findAll(value)
-                            .forEach { candidates.add(it.groupValues[1]) }
-                    }
-                    key.contains("srcset") -> {
-                        value.split(",").forEach { item ->
-                            candidates.add(item.trim().substringBefore(" ").trim())
+                if (value.isNotBlank()) {
+                    when {
+                        key == "style" || key.contains("background") -> {
+                            Regex("""url\\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+                                .findAll(value)
+                                .forEach { candidates.add(it.groupValues[1]) }
                         }
-                    }
-                    key == "src" || key.contains("src") ||
-                        key.contains("poster") || key.contains("thumb") ||
-                        key.contains("image") || key.contains("lazy") ||
-                        key.contains("original") || key.contains("echo") -> {
-                        candidates.add(value)
+                        key.contains("srcset") -> {
+                            value.split(",").forEach { item ->
+                                candidates.add(item.trim().substringBefore(" ").trim())
+                            }
+                        }
+                        key == "src" || key.contains("src") ||
+                            key.contains("poster") || key.contains("thumb") ||
+                            key.contains("image") || key.contains("lazy") ||
+                            key.contains("original") || key.contains("echo") -> {
+                            candidates.add(value)
+                        }
                     }
                 }
             }
