@@ -16,7 +16,6 @@ open class Anichin : MainAPI() {
     private val imageRequestHeaders: Map<String, String>
         get() = mapOf(
             "Referer" to "$mainUrl/",
-            "User-Agent" to USER_AGENT,
             "Accept-Language" to "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"
         )
 
@@ -108,7 +107,7 @@ open class Anichin : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val document = app.get("$mainUrl/${request.data}&page=$page", headers = imageRequestHeaders).documentLarge
+        val document = app.get("$mainUrl/${request.data}&page=$page", headers = imageRequestHeaders).document
         val home = document.select("article.bs, div.listupd > article").mapNotNull { it.toSearchResult() }
 
         return newHomePageResponse(
@@ -121,17 +120,21 @@ open class Anichin : MainAPI() {
         )
     }
 
-    private fun Element.toSearchResult(): SearchResponse {
-        val anchor = selectFirst("div.bsx > a") ?: selectFirst("a") ?: this
-        val title = anchor.attr("title").ifBlank {
-            selectFirst(".tt, .title")?.text()?.trim().orEmpty()
-        }
-        val href = fixUrl(anchor.attr("href"))
-        val poster = selectFirst("img")?.posterUrl()
-            ?: selectFirst("div.bsx")?.posterUrl()
-            ?: posterUrl()
+    private fun Element.toSearchResult(): SearchResponse? {
+        val anchor = selectFirst("a[href]") ?: return null
+        val href = fixUrlNull(anchor.attr("href")) ?: return null
+        val title = selectFirst("div.tt")?.ownText()?.trim().orEmpty()
+            .ifBlank { anchor.attr("title").trim() }
+            .ifBlank { anchor.text().trim() }
+        if (title.isBlank()) return null
+        val image = selectFirst("img")
+        val rawPoster = image?.attr("data-src")?.takeIf { it.isNotBlank() }
+            ?: image?.attr("src")?.takeIf { it.isNotBlank() }
+        val poster = fixUrlNull(rawPoster)
+        val type = if (selectFirst("div.typez")?.text().orEmpty()
+                .contains("Movie", ignoreCase = true)) TvType.Movie else TvType.Anime
 
-        return newMovieSearchResponse(title, href, TvType.Movie) {
+        return newAnimeSearchResponse(title, href, type) {
             posterUrl = poster
             posterHeaders = imageRequestHeaders
         }
