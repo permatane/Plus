@@ -37,7 +37,7 @@ open class Anichin : MainAPI() {
         )
 
         fun normalize(raw: String): String? {
-            val value = raw.trim().trim('\\'', '"')
+            val value = raw.trim().trim('\'', '"')
                 .replace("&amp;", "&")
             if (value.isBlank() ||
                 value.startsWith("data:", ignoreCase = true) ||
@@ -78,7 +78,7 @@ open class Anichin : MainAPI() {
             }
         }
 
-        val backgroundPattern = Regex("""url\\(\\s*['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+        val backgroundPattern = Regex("""url\(\s*[\x27"]?([^)\x27"]+)""", RegexOption.IGNORE_CASE)
         for (node in listOf(this) + select("[style]")) {
             val background = backgroundPattern.find(node.attr("style"))?.groupValues?.getOrNull(1)
             background?.let { normalize(it)?.let { url -> return url } }
