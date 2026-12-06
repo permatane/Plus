@@ -120,7 +120,9 @@ open class Anichin : MainAPI() {
             selectFirst(".tt, .title")?.text()?.trim().orEmpty()
         }
         val href = fixUrl(anchor.attr("href"))
-        val poster = selectFirst("div.bsx img")?.posterUrl()\n            ?: selectFirst("div.bsx")?.posterUrl()\n            ?: posterUrl()
+        val poster = selectFirst("div.bsx img")?.posterUrl()
+            ?: selectFirst("div.bsx")?.posterUrl()
+            ?: posterUrl()
 
         return newMovieSearchResponse(title, href, TvType.Movie) {
             posterUrl = poster
