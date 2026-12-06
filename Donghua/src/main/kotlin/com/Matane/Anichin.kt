@@ -22,33 +22,49 @@ open class Anichin : MainAPI() {
         "anime/?type=movie&order=update" to "Movie"
     )
 
-    // Anichin memakai lazy-loading pada sebagian gambar. Jangan hanya membaca src,
-    // karena pada kartu tertentu src berisi placeholder sedangkan URL poster ada di data-src.
+    // Ambil URL poster dari berbagai pola lazy-load yang dipakai tema Anichin.
+    // Beberapa halaman menyimpan gambar pada <source>, atribut data-* atau background-image.
     private fun Element.posterUrl(): String? {
-        val image = selectFirst("img") ?: return null
-        val candidates = listOf(
-            image.attr("data-src"),
-            image.attr("data-lazy-src"),
-            image.attr("data-original"),
-            image.attr("data-thumb"),
-            image.attr("src"),
-            image.attr("data-srcset").substringBefore(",").substringBefore(" "),
-            image.attr("srcset").substringBefore(",").substringBefore(" ")
+        val elements = select("img, source").ifEmpty { listOf(this) }
+        val candidates = elements.flatMap { image ->
+            listOf(
+                image.attr("data-src"),
+                image.attr("data-lazy-src"),
+                image.attr("data-original"),
+                image.attr("data-thumb"),
+                image.attr("data-lazy"),
+                image.attr("src"),
+                image.attr("data-srcset").substringBefore(",").substringBefore(" "),
+                image.attr("srcset").substringBefore(",").substringBefore(" ")
+            )
+        } + select("[style*=background]").mapNotNull { element ->
+            Regex("""url\\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+                .find(element.attr("style"))?.groupValues?.getOrNull(1)
+        } + listOfNotNull(
+            Regex("""url\\(['"]?([^)'"]+)""", RegexOption.IGNORE_CASE)
+                .find(attr("style"))?.groupValues?.getOrNull(1)
         )
 
-        val raw = candidates.firstOrNull {
-            it.isNotBlank() && !it.trim().startsWith("data:", ignoreCase = true)
-        }?.trim() ?: return null
+        val raw = candidates.asSequence()
+            .map { it.trim() }
+            .firstOrNull {
+                it.isNotBlank() &&
+                    !it.startsWith("data:", ignoreCase = true) &&
+                    !it.contains("placeholder", ignoreCase = true) &&
+                    !it.contains("no-image", ignoreCase = true) &&
+                    !it.contains("loading", ignoreCase = true)
+            } ?: return null
 
         return fixUrlNull(raw)
     }
 
     private fun Element.metaPosterUrl(): String? {
-        val raw = selectFirst(
+        val raw = select(
             "meta[property=og:image], meta[property=og:image:secure_url], meta[name=twitter:image]"
-        )?.attr("content")?.trim().orEmpty()
+        ).map { it.attr("content").trim() }
+            .firstOrNull { it.isNotBlank() && !it.startsWith("data:", ignoreCase = true) }
+            ?: return null
 
-        if (raw.isBlank() || raw.startsWith("data:", ignoreCase = true)) return null
         return fixUrlNull(raw)
     }
 
